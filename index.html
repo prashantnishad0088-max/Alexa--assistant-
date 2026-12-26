@@ -1,19 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html><html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>AETHRON AI</title>
-<meta name="description" content="AETHRON AI — Your intelligent AI assistant.">
-
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
-<style>
+<meta name="description" content="AETHRON AI — Your intelligent AI assistant."><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><style>
 *{box-sizing:border-box}
 body{margin:0;height:100dvh;background:#fff;color:#172033;font-family:system-ui,sans-serif}
 button,input,textarea{font:inherit}
@@ -83,38 +74,26 @@ footer{flex:none;padding:12px 15px 15px;background:#fff}
 header{padding:10px 12px}
 .logo{height:175px}
 }
-</style>
-</head>
-
-<body>
-<div class="app">
-
-<aside class="sidebar" id="sidebar">
+</style></head><body>
+<div class="app"><aside class="sidebar" id="sidebar">
  <div class="sidebar-top">
   <div class="sidebar-brand">
    <img class="brand-icon" src="aethron-icon.gif" alt="AETHRON">
    AETHRON
   </div>
   <button class="icon-btn" id="closeSidebar">✕</button>
- </div>
+ </div><button class="new-chat" id="newChat">＋ New Chat</button>
 
- <button class="new-chat" id="newChat">＋ New Chat</button>
  <div class="history-heading">YOUR CONVERSATIONS</div>
- <div id="historyList"></div>
-
- <div class="account">
+ <div id="historyList"></div> <div class="account">
   <div class="avatar" id="avatar">A</div>
   <div class="account-info">
    <strong id="accountName">Guest Mode</strong>
    <span id="accountEmail">Chats on this device</span>
   </div>
   <button id="accountButton">Sign in</button>
- </div>
-
- <div class="sidebar-bottom">AETHRON AI<br>Beyond Artificial Intelligence.</div>
-</aside>
-
-<section class="main">
+ </div> <div class="sidebar-bottom">AETHRON AI<br>Beyond Artificial Intelligence.</div>
+</aside><section class="main">
 <header>
  <div class="header-left">
   <button class="icon-btn" id="menuButton">☰</button>
@@ -127,11 +106,7 @@ header{padding:10px 12px}
   </div>
  </div>
  <div class="header-right">AI Assistant</div>
-</header>
-
-<section id="chatArea"><div id="messages"></div></section>
-
-<footer>
+</header><section id="chatArea"><div id="messages"></div></section><footer>
  <div class="composer-wrap">
   <textarea id="typed" placeholder="Message AETHRON..." rows="1"></textarea>
   <div class="composer-bottom">
@@ -147,11 +122,12 @@ header{padding:10px 12px}
  <p class="note">AETHRON AI can make mistakes. Verify important information.</p>
 </footer>
 </section>
-</div>
-
-<script>
+</div><script>
 const WORKER_URL='https://old-leaf-4c80.prashantzxavnuu.workers.dev';
-const STORAGE_KEY='aethron_chat_history_v1';
+
+const GUEST_KEY='aethron_guest_chats_v1';
+const ACCOUNT_KEY='aethron_user_chats_';
+const LEGACY_KEY='aethron_chat_history_v1';
 
 const firebaseConfig={
  apiKey:"AIzaSyBnUZg5LYQ79CylAmlF2GFm-ouQmkXubao",
@@ -163,78 +139,85 @@ const firebaseConfig={
 };
 
 firebase.initializeApp(firebaseConfig);
+
 const auth=firebase.auth();
 const db=firebase.firestore();
 const provider=new firebase.auth.GoogleAuthProvider();
+
 provider.setCustomParameters({prompt:'select_account'});
 
 const $=id=>document.getElementById(id);
-const messages=$('messages'),chatArea=$('chatArea'),typed=$('typed');
-const historyList=$('historyList'),sidebar=$('sidebar');
+const messages=$('messages');
+const chatArea=$('chatArea');
+const typed=$('typed');
+const historyList=$('historyList');
+const sidebar=$('sidebar');
 
-let chats=[],activeChatId=null,requestController=null,isListening=false;
-let currentUser=null,cloudTimer=null;
+let chats=[];
+let activeChatId=null;
+let requestController=null;
+let isListening=false;
+let currentUser=null;
+let cloudTimer=null;
+let authVersion=0;
+let loadingAccount=false;
 
-function createId(){return Date.now().toString()+Math.random().toString(36).slice(2)}
-function getActiveChat(){return chats.find(c=>c.id===activeChatId)}
-function closeSidebar(){sidebar.classList.remove('open')}
+function createId(){
+ return Date.now().toString()+Math.random().toString(36).slice(2);
+}
+
+function getActiveChat(){
+ return chats.find(c=>c.id===activeChatId);
+}
+
+function closeSidebar(){
+ sidebar.classList.remove('open');
+}
+
+function storageKey(){
+ return currentUser&&!currentUser.isAnonymous
+  ?ACCOUNT_KEY+currentUser.uid
+  :GUEST_KEY;
+}
+
+function readChats(key){
+ try{
+  const data=JSON.parse(localStorage.getItem(key)||'[]');
+  return Array.isArray(data)?data:[];
+ }catch(e){
+  console.error('Storage read error:',e);
+  return [];
+ }
+}
 
 function saveChats(){
- try{localStorage.setItem(STORAGE_KEY,JSON.stringify(chats))}
- catch(e){console.error(e)}
+ try{
+  localStorage.setItem(storageKey(),JSON.stringify(chats));
+ }catch(e){
+  console.error('Storage save error:',e);
+ }
+
  if(currentUser&&!currentUser.isAnonymous){
   clearTimeout(cloudTimer);
-  cloudTimer=setTimeout(syncAllChats,700);
+  cloudTimer=setTimeout(syncAllChats,1000);
  }
 }
 
-function userChatRef(chatId){
- return db.collection('users').doc(currentUser.uid).collection('chats').doc(chatId);
-}
-
-async function syncAllChats(){
- if(!currentUser||currentUser.isAnonymous)return;
- for(const chat of chats){
-  try{
-   await userChatRef(chat.id).set({
-    title:chat.title||'New Chat',
-    messages:(chat.messages||[]).slice(-100),
-    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
-   });
-  }catch(e){console.error('Cloud sync error:',e)}
- }
-}
-
-async function loadCloudChats(){
- if(!currentUser||currentUser.isAnonymous)return;
- try{
-  const snap=await db.collection('users').doc(currentUser.uid)
-    .collection('chats').orderBy('updatedAt','desc').limit(100).get();
-
-  const cloud=snap.docs.map(d=>({id:d.id,...d.data()}));
-  const map=new Map(chats.map(c=>[c.id,c]));
-
-  cloud.forEach(c=>{
-   const old=map.get(c.id);
-   if(!old||((c.updatedAt?.toMillis?.()||0)>(old.updatedAt||0)))map.set(c.id,c);
-  });
-
-  chats=Array.from(map.values()).sort((a,b)=>
-   (b.updatedAt?.toMillis?.()||b.updatedAt||0)-
-   (a.updatedAt?.toMillis?.()||a.updatedAt||0)
-  );
-
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(chats));
-  if(!getActiveChat())activeChatId=chats[0]?.id||null;
-  renderChat();
-  renderHistory();
- }catch(e){console.error('Cloud load error:',e)}
+function userChatsRef(user=currentUser){
+ return db.collection('users').doc(user.uid).collection('chats');
 }
 
 function createChat(){
- const chat={id:createId(),title:'New Chat',messages:[],updatedAt:Date.now()};
+ const chat={
+  id:createId(),
+  title:'New Chat',
+  messages:[],
+  updatedAt:Date.now()
+ };
+
  chats.unshift(chat);
  activeChatId=chat.id;
+
  saveChats();
  renderChat();
  renderHistory();
@@ -243,6 +226,7 @@ function createChat(){
 function saveMessage(text,sender){
  const chat=getActiveChat();
  if(!chat)return;
+
  chat.messages.push({text,sender});
  chat.updatedAt=Date.now();
 
@@ -257,7 +241,9 @@ function saveMessage(text,sender){
 function addMessage(text,sender){
  const bubble=document.createElement('div');
  bubble.className='bubble '+(sender==='user'?'user':'ai');
+
  bubble.innerHTML=DOMPurify.sanitize(marked.parse(text));
+
  messages.appendChild(bubble);
  chatArea.scrollTop=chatArea.scrollHeight;
 }
@@ -277,25 +263,43 @@ function renderWelcome(){
  </div>`;
 
  $('welcomeGoogle').onclick=googleLogin;
- $('welcomeGuest').onclick=()=>{renderChat();typed.focus()};
+
+ $('welcomeGuest').onclick=()=>{
+  if(currentUser&&!currentUser.isAnonymous){
+   alert('You are already signed in with Google.');
+   return;
+  }
+  renderChat();
+  typed.focus();
+ };
 }
 
 function renderChat(){
  messages.innerHTML='';
+
  const chat=getActiveChat();
- if(!chat||!chat.messages?.length){renderWelcome();return}
+
+ if(!chat||!chat.messages?.length){
+  renderWelcome();
+  return;
+ }
+
  chat.messages.forEach(m=>addMessage(m.text,m.sender));
 }
 
 function renderHistory(){
  historyList.innerHTML='';
+
  chats.forEach(chat=>{
   const row=document.createElement('div');
-  row.className='history-item'+(chat.id===activeChatId?' active':'');
+
+  row.className='history-item'+
+   (chat.id===activeChatId?' active':'');
 
   const open=document.createElement('button');
   open.className='history-open';
   open.textContent=chat.title||'New Chat';
+
   open.onclick=()=>{
    activeChatId=chat.id;
    renderChat();
@@ -307,22 +311,21 @@ function renderHistory(){
   menu.className='history-menu';
   menu.textContent='⋯';
 
-  menu.onclick=()=>{
+  menu.onclick=async()=>{
    const choice=prompt('R = Rename, D = Delete');
 
    if(choice?.toLowerCase()==='r'){
     const name=prompt('New chat name:',chat.title);
+
     if(name?.trim()){
      chat.title=name.trim().slice(0,60);
      saveChats();
      renderHistory();
     }
-   }else if(choice?.toLowerCase()==='d'&&confirm('Delete this chat?')){
-    chats=chats.filter(c=>c.id!==chat.id);
-    if(activeChatId===chat.id)activeChatId=chats[0]?.id||null;
-    saveChats();
-    renderChat();
-    renderHistory();
+   }
+
+   if(choice?.toLowerCase()==='d'&&confirm('Delete this chat?')){
+    await deleteChat(chat);
    }
   };
 
@@ -331,17 +334,165 @@ function renderHistory(){
  });
 }
 
-function loadLocalChats(){
- try{
-  chats=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');
-  if(!Array.isArray(chats))chats=[];
- }catch(e){chats=[]}
+async function deleteChat(chat){
+ chats=chats.filter(c=>c.id!==chat.id);
 
- if(chats.length)activeChatId=chats[0].id;
- else createChat();
+ if(activeChatId===chat.id){
+  activeChatId=chats[0]?.id||null;
+ }
+
+ saveChats();
+
+ if(currentUser&&!currentUser.isAnonymous){
+  try{
+   await userChatsRef().doc(chat.id).delete();
+  }catch(e){
+   console.error('Cloud delete error:',e);
+   alert('Chat was removed locally, but cloud deletion failed. Check your connection.');
+  }
+ }
 
  renderChat();
  renderHistory();
+}
+
+function loadGuestChats(){
+ chats=readChats(GUEST_KEY);
+
+ // Import previous local history into Guest Mode once.
+ if(!chats.length){
+  const old=readChats(LEGACY_KEY);
+
+  if(old.length){
+   chats=old;
+   localStorage.setItem(GUEST_KEY,JSON.stringify(chats));
+  }
+ }
+
+ if(!chats.length){
+  createChat();
+  return;
+ }
+
+ activeChatId=chats[0].id;
+ renderChat();
+ renderHistory();
+}
+
+function loadAccountChats(){
+ if(!currentUser)return;
+
+ chats=readChats(ACCOUNT_KEY+currentUser.uid);
+ activeChatId=chats[0]?.id||null;
+
+ renderChat();
+ renderHistory();
+}
+
+function chatTime(chat){
+ const value=chat?.updatedAt;
+ if(value?.toMillis)return value.toMillis();
+ if(typeof value==='number')return value;
+ if(value?.seconds)return value.seconds*1000;
+ return 0;
+}
+
+async function syncAllChats(){
+ if(!currentUser||currentUser.isAnonymous)return;
+
+ const user=currentUser;
+ const version=authVersion;
+ const snapshot=[...chats];
+
+ for(const chat of snapshot){
+  if(!currentUser||currentUser.uid!==user.uid||version!==authVersion)return;
+
+  try{
+   await userChatsRef(user).doc(chat.id).set({
+    title:chat.title||'New Chat',
+    messages:(chat.messages||[]).slice(-100),
+    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+   });
+  }catch(e){
+   console.error('Cloud sync error:',e);
+  }
+ }
+}
+
+async function migrateGuestChats(user){
+ const guestChats=readChats(GUEST_KEY);
+
+ if(!guestChats.length)return;
+
+ for(const chat of guestChats){
+  const ref=userChatsRef(user).doc(chat.id);
+
+  const existing=await ref.get();
+
+  // Never overwrite an existing account chat.
+  if(!existing.exists){
+   await ref.set({
+    title:chat.title||'New Chat',
+    messages:(chat.messages||[]).slice(-100),
+    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+   });
+  }
+ }
+}
+
+async function loadCloudChats(user,version){
+ try{
+  const snap=await userChatsRef(user)
+   .orderBy('updatedAt','desc')
+   .limit(100)
+   .get();
+
+  if(version!==authVersion||!currentUser||currentUser.uid!==user.uid)return;
+
+  const cloud=snap.docs.map(d=>({
+   id:d.id,
+   ...d.data()
+  }));
+
+  // Merge account's local cache with its cloud chats.
+  const map=new Map();
+
+  readChats(ACCOUNT_KEY+user.uid).forEach(c=>{
+   map.set(c.id,c);
+  });
+
+  cloud.forEach(c=>{
+   const old=map.get(c.id);
+
+   if(!old||chatTime(c)>=chatTime(old)){
+    map.set(c.id,c);
+   }
+  });
+
+  chats=Array.from(map.values())
+   .sort((a,b)=>chatTime(b)-chatTime(a))
+   .slice(0,100);
+
+  localStorage.setItem(ACCOUNT_KEY+user.uid,JSON.stringify(chats));
+
+  activeChatId=chats[0]?.id||null;
+
+  renderChat();
+  renderHistory();
+
+  // Upload local-only account chats that were not in the cloud.
+  if(version===authVersion){
+   syncAllChats();
+  }
+
+ }catch(e){
+  console.error('Cloud load error:',e);
+
+  if(version===authVersion){
+   loadAccountChats();
+   alert('Could not load cloud chats. Showing saved chats from this device.');
+  }
+ }
 }
 
 function updateAccount(user){
@@ -351,8 +502,17 @@ function updateAccount(user){
   $('accountName').textContent=user.displayName||'Google User';
   $('accountEmail').textContent=user.email||'Signed in';
   $('accountButton').textContent='Switch';
-  $('avatar').innerHTML=user.photoURL?
-   `<img src="${DOMPurify.sanitize(user.photoURL)}">`:'A';
+
+  $('avatar').innerHTML='';
+
+  if(user.photoURL){
+   const img=document.createElement('img');
+   img.src=user.photoURL;
+   img.alt='Profile';
+   $('avatar').appendChild(img);
+  }else{
+   $('avatar').textContent='A';
+  }
  }else{
   $('accountName').textContent='Guest Mode';
   $('accountEmail').textContent='Chats on this device';
@@ -363,40 +523,70 @@ function updateAccount(user){
 
 async function googleLogin(){
  try{
-  if(auth.currentUser&&!auth.currentUser.isAnonymous){
-   await auth.signOut();
-  }
   await auth.signInWithRedirect(provider);
  }catch(e){
+  console.error(e);
   alert('Google login error: '+e.message);
  }
 }
 
 async function accountAction(){
  if(currentUser&&!currentUser.isAnonymous){
-  if(!confirm('Switch Google account? Your chats will remain saved.'))return;
-  await googleLogin();
+  if(!confirm('Switch Google account? Your account chats will remain saved.'))return;
+
+  try{
+   await auth.signOut();
+   await auth.signInWithRedirect(provider);
+  }catch(e){
+   alert('Account switch error: '+e.message);
+  }
  }else{
-  await googleLogin();
+  googleLogin();
  }
 }
 
 auth.getRedirectResult().catch(e=>{
- console.error(e);
+ console.error('Redirect error:',e);
  alert('Google sign-in failed: '+e.message);
 });
 
 auth.onAuthStateChanged(async user=>{
+ const version=++authVersion;
+
+ clearTimeout(cloudTimer);
+ stopEverything();
+
  updateAccount(user);
 
  if(user&&!user.isAnonymous){
-  await loadCloudChats();
+  loadingAccount=true;
+
+  // Keep Guest chats separate and copy them to this account.
+  try{
+   await migrateGuestChats(user);
+  }catch(e){
+   console.error('Guest migration error:',e);
+   alert('Guest chat migration could not finish. Your Guest chats are still saved on this device.');
+  }
+
+  if(version!==authVersion)return;
+
+  loadAccountChats();
+
+  await loadCloudChats(user,version);
+
+  if(version!==authVersion)return;
+
+  loadingAccount=false;
+
  }else{
-  loadLocalChats();
+  loadingAccount=false;
+  loadGuestChats();
  }
 });
 
 $('accountButton').onclick=accountAction;
+
 $('menuButton').onclick=()=>sidebar.classList.toggle('open');
 $('closeSidebar').onclick=closeSidebar;
 
@@ -409,7 +599,8 @@ $('newChat').onclick=()=>{
 
 async function answer(raw){
  const message=raw.trim();
- if(!message)return;
+
+ if(!message||loadingAccount)return;
 
  if(!getActiveChat())createChat();
 
@@ -419,6 +610,7 @@ async function answer(raw){
  }
 
  const chat=getActiveChat();
+
  const welcome=$('welcome');
  if(welcome)welcome.remove();
 
@@ -433,10 +625,13 @@ async function answer(raw){
  loading.textContent='AETHRON is thinking...';
  messages.appendChild(loading);
 
- const history=chat.messages.slice(0,-1).slice(-12).map(m=>({
-  role:m.sender==='user'?'user':'assistant',
-  content:m.text
- }));
+ const history=chat.messages
+  .slice(0,-1)
+  .slice(-12)
+  .map(m=>({
+   role:m.sender==='user'?'user':'assistant',
+   content:m.text
+  }));
 
  const controller=new AbortController();
  requestController=controller;
@@ -464,11 +659,17 @@ async function answer(raw){
 
  }catch(e){
   loading.remove();
+
   if(e.name==='AbortError')return;
+
   if(getActiveChat()?.id!==chat.id)return;
+
   addMessage('Connection problem. Please try again.','ai');
+
  }finally{
-  if(requestController===controller)requestController=null;
+  if(requestController===controller){
+   requestController=null;
+  }
  }
 }
 
@@ -495,64 +696,7 @@ function detectSpeechLanguage(t){
 
 function speak(text){
  if(!('speechSynthesis'in window))return;
+
  speechSynthesis.cancel();
 
- const u=new SpeechSynthesisUtterance(
-  text.replace(/```[\s\S]*?```/g,'').replace(/[*#`]/g,'')
- );
-
- u.lang=detectSpeechLanguage(text);
- speechSynthesis.speak(u);
-}
-
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recognition=null;
-
-if(SR){
- recognition=new SR();
- recognition.lang=navigator.language||'en-US';
-
- recognition.onstart=()=>{
-  isListening=true;
-  $('listen').classList.add('listening');
- };
-
- recognition.onend=()=>{
-  isListening=false;
-  $('listen').classList.remove('listening');
- };
-
- recognition.onresult=e=>{
-  typed.value=e.results[0][0].transcript;
-  answer(typed.value);
- };
-
- recognition.onerror=e=>console.error(e.error);
-}else{
- $('listen').disabled=true;
-}
-
-$('listen').onclick=()=>{
- if(!recognition)return;
- try{
-  isListening?recognition.stop():recognition.start();
- }catch(e){console.error(e)}
-};
-
-function stopEverything(){
- if(recognition){
-  try{recognition.stop()}catch(e){}
- }
-
- if(requestController){
-  requestController.abort();
-  requestController=null;
- }
-
- if('speechSynthesis'in window)speechSynthesis.cancel();
-}
-
-$('stop').onclick=stopEverything;
-</script>
-</body>
-</html>
+ const u=new SpeechSynthesisUtte
